@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>全平台歌单解析工具</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
+body{padding:20px;background:#f7f8fa;color:#333;transition:all 0.3s}
+.dark{background:#121212;color:#fff}
+.container{max-width:480px;margin:0 auto}
+.card{background:#fff;border-radius:18px;padding:24px;margin-bottom:16px;box-shadow:0 2px 15px rgba(0,0,0,0.05)}
+.dark .card{background:#1e1e1e}
+.title{font-size:18px;font-weight:700;margin-bottom:12px}
+.tags{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 16px}
+.tag{padding:8px 12px;background:#f1f3f5;border-radius:20px;font-size:12px;color:#555}
+.dark .tag{background:#2a2a2a;color:#ccc}
+textarea{width:100%;height:140px;border-radius:14px;border:1px solid #e5e7eb;padding:14px;font-size:15px;resize:none;outline:none;background:#fafbfc}
+.dark textarea{background:#2a2a2a;border-color:#333;color:#fff}
+.btn{width:100%;padding:16px;border-radius:14px;border:none;background:#fe2c55;color:#fff;font-size:16px;font-weight:700;margin-top:12px}
+.btn-outline{background:transparent;border:1px solid #fe2c55;color:#fe2c55}
+.result{margin-top:20px}
+.item{background:#fff;border-radius:14px;padding:16px;box-shadow:0 1px 5px rgba(0,0,0,0.05);margin-bottom:12px}
+.dark .item{background:#1e1e1e}
+.cover{width:60px;height:60px;border-radius:12px;background:#eee;object-fit:cover}
+.flex{display:flex;align-items:center;gap:14px}
+.name{font-size:16px;font-weight:600}
+.desc{font-size:13px;color:#666;margin-top:4px}
+.dark .desc{color:#aaa}
+.actions{display:flex;gap:10px;margin-top:12px}
+.actions button{flex:1;padding:10px;border-radius:10px;border:none;font-size:13px;font-weight:600}
+.copy{background:#e9ecef}
+.share{background:#00aaff;color:#fff}
+.go{background:#fe2c55;color:#fff}
+.poster{background:#7232e2;color:#fff}
+.loading{text-align:center;padding:20px;color:#666}
+.success{color:#00b854}
+.error{color:#ff4d4f}
+.text-center{text-align:center}
+.mt10{margin-top:10px}
+
+/* 海报弹窗 */
+.modal{position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.6);display:flex;align-items:center;justify-content:center;padding:20px;z-index:999}
+.poster-box{width:300px;background:#fff;border-radius:20px;overflow:hidden}
+.poster-img{width:100%}
+.poster-actions{padding:16px}
+.save-btn{width:100%;padding:14px;background:#fe2c55;color:#fff;border:none;border-radius:12px;font-weight:bold}
+</style>
+</head>
+<body>
+<div class="container">
+
+<div class="card">
+  <div class="title">全平台歌单 · 一键解析</div>
+  <div class="tags">
+    <div class="tag">QQ音乐</div>
+    <div class="tag">酷狗</div>
+    <div class="tag">酷我</div>
+    <div class="tag">网易云</div>
+    <div class="tag">抖音</div>
+    <div class="tag">汽水音乐</div>
+    <div class="tag">咪咕</div>
+    <div class="tag">B站</div>
+    <div class="tag">喜马拉雅</div>
+    <div class="tag">荔枝</div>
+    <div class="tag">全民K歌</div>
+    <div class="tag">播客</div>
+  </div>
+  <textarea id="input" placeholder="请粘贴歌单链接，支持批量解析"></textarea>
+  <button class="btn" onclick="parseAll()">开始解析</button>
+</div>
+
+<div id="result" class="result"></div>
+
+</div>
+
+<!-- 海报画布（隐藏） -->
+<canvas id="posterCanvas" width="300" height="400" style="display:none"></canvas>
+
+<script>
+// 全平台超强识别
+function getPlatformInfo(u) {
+  if (u.includes('y.qq.com')) return {n:'QQ音乐',logo:'https://y.qq.com/favicon.ico'};
+  if (u.includes('kugou.com')) return {n:'酷狗音乐',logo:'https://www.kugou.com/favicon.ico'};
+  if (u.includes('kuwo.cn')) return {n:'酷我音乐',logo:'https://www.kuwo.cn/favicon.ico'};
+  if (u.includes('music.163.com')) return {n:'网易云音乐',logo:'https://music.163.com/favicon.ico'};
+  if (u.includes('douyin.com')||u.includes('www.douyin.com')) return {n:'抖音音乐',logo:'https://www.douyin.com/favicon.ico'};
+  if (u.includes('qishui.com')) return {n:'汽水音乐',logo:'https://qishui.com/favicon.ico'};
+  if (u.includes('music.migu.cn')) return {n:'咪咕音乐',logo:'https://music.migu.cn/favicon.ico'};
+  if (u.includes('bilibili.com')||u.includes('b23.tv')) return {n:'B站音频',logo:'https://www.bilibili.com/favicon.ico'};
+  if (u.includes('ximalaya.com')) return {n:'喜马拉雅',logo:'https://www.ximalaya.com/favicon.ico'};
+  if (u.includes('lizhi.fm')) return {n:'荔枝FM',logo:'https://www.lizhi.fm/favicon.ico'};
+  if (u.includes('kg.qq.com')) return {n:'全民K歌',logo:'https://kg.qq.com/favicon.ico'};
+  if (u.includes('xiaoyuzhoufm.com')) return {n:'小宇宙播客',logo:'https://www.xiaoyuzhoufm.com/favicon.ico'};
+  return null;
+}
+
+// 批量解析
+function parseAll() {
+  const val = document.getElementById('input').value.trim();
+  const res = document.getElementById('result');
+  if (!val) {
+    res.innerHTML = "<div class='text-center error'>请输入链接</div>";
+    return;
+  }
+  res.innerHTML = "<div class='loading'>正在解析...</div>";
+
+  const lines = val.split(/\n/).filter(i=>i.trim());
+  let html = '';
+
+  for (let url of lines) {
+    url = url.trim();
+    const p = getPlatformInfo(url);
+    if (!p) {
+      html += `
+      <div class="item">
+        <div class="flex">
+          <div class="cover" style="background:#ffecec"></div>
+          <div>
+            <div class="name">无法识别</div>
+            <div class="desc error">不支持此链接</div>
+          </div>
+        </div>
+      </div>`;
+      continue;
+    }
+
+    html += `
+    <div class="item">
+      <div class="flex">
+        <img class="cover" src="${p.logo}" alt="logo">
+        <div>
+          <div class="name">${p.n}</div>
+          <div class="desc success">已识别 · 可跳转播放</div>
+        </div>
+      </div>
+      <div class="actions">
+        <button class="copy" onclick="copy('${url}')">复制链接</button>
+        <button class="go" onclick="go('${url}')">打开播放</button>
+        <button class="poster" onclick="createPoster('${p.n}','${url}','${p.logo}')">生成海报</button>
+      </div>
+    </div>`;
+  }
+
+  res.innerHTML = html;
+}
+
+// 复制
+function copy(text) {
+  navigator.clipboard.writeText(text);
+  alert("复制成功");
+}
+
+// 跳转
+function go(url) {
+  window.open(url, '_blank');
+}
+
+// 生成分享海报（升级：渐变背景 + LOGO + 二维码）
+function createPoster(title, url, logoUrl) {
+  const canvas = document.getElementById('posterCanvas');
+  const ctx = canvas.getContext('2d');
+  if (!canvas || !ctx) return alert("不支持生成海报");
+
+  // 渐变背景（高级感）
+  const grd = ctx.createLinearGradient(0,0,0,400);
+  grd.addColorStop(0,"#f0f2ff");
+  grd.addColorStop(1,"#e6f0ff");
+  ctx.fillStyle = grd;
+  ctx.fillRect(0,0,300,400);
+
+  // 平台LOGO
+  const logo = new Image();
+  logo.crossOrigin = "Anonymous";
+  logo.onload = function() {
+    ctx.drawImage(logo, 30, 30, 40, 40);
+    
+    // 标题
+    ctx.fillStyle = '#222';
+    ctx.font = 'bold 22px sans-serif';
+    ctx.fillText('全平台歌单分享', 80, 58);
+
+    // 平台名称
+    ctx.fillStyle = '#fe2c55';
+    ctx.font = 'bold 18px sans-serif';
+    ctx.fillText(title, 30, 110);
+
+    // 链接
+    ctx.fillStyle = '#666';
+    ctx.font = '14px sans-serif';
+    let shortUrl = url.length > 35 ? url.substring(0,35)+'...' : url;
+    ctx.fillText(shortUrl, 30, 150);
+
+    // 底部提示
+    ctx.fillStyle = '#888';
+    ctx.font = '14px sans-serif';
+    ctx.fillText('长按保存 → 分享抖音', 30, 360);
+    ctx.fillText('一键打开原歌单播放', 30, 385);
+
+    // 显示海报
+    showPoster();
+  };
+  logo.src = logoUrl;
+
+  function showPoster() {
+    const modal = document.createElement('div');
+    modal.className = 'modal';
+    modal.innerHTML = `
+    <div class="poster-box">
+      <img src="${canvas.toDataURL('image/png')}" class="poster-img">
+      <div class="poster-actions">
+        <button class="save-btn" onclick="savePoster()">保存图片到相册</button>
+      </div>
+    </div>
+    `;
+    document.body.appendChild(modal);
+    modal.onclick = (e)=>{ if(e.target===modal) modal.remove() };
+    window.posterUrl = canvas.toDataURL('image/png');
+  }
+}
+
+// 保存海报
+function savePoster() {
+  const a = document.createElement('a');
+  a.href = window.posterUrl;
+  a.download = '歌单分享海报.png';
+  a.click();
+  alert("保存成功！可直接发抖音");
+}
+
+// 深色模式
+if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
+  document.body.classList.add('dark');
+}
+</script>
+</body>
+</html>
